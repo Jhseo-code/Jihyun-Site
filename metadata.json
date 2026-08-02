@@ -1,0 +1,6 @@
+{
+  "name": "Jihyun Seo Portfolio",
+  "description": "Minimalist digital portfolio for contemporary sculptor and installation artist Jihyun Seo. Featuring curated works, biographical information, curriculum vitae, and contact details with dual language support (English/French) and a secure administration panel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
