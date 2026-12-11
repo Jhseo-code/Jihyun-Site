@@ -50,6 +50,10 @@ function setLocalCache<T>(key: string, data: T): void {
  */
 export async function initializeDatabase(): Promise<void> {
   try {
+    if (localStorage.getItem("db_initialized_v2") === "true") {
+      return;
+    }
+
     // 1. Check & Seed Admin settings (and force update if it doesn't match default)
     const adminSnap = await getDoc(getAdminDocRef());
     if (!adminSnap.exists() || adminSnap.data()?.passcode !== DEFAULT_PASSCODE) {
@@ -102,6 +106,8 @@ export async function initializeDatabase(): Promise<void> {
       news.sort((a, b) => (a.order || 0) - (b.order || 0));
       setLocalCache("cached_news", news);
     }
+
+    localStorage.setItem("db_initialized_v2", "true");
   } catch (error) {
     console.warn("Database initialization failed/skipped (probably rules, quota, or offline):", error);
   }
