@@ -9,10 +9,13 @@ import {
   saveAboutData, 
   saveContactData,
   saveNewsItem,
-  deleteNewsItem
+  deleteNewsItem,
+  syncAllLocalToCloud,
+  SyncResult
 } from "../dbService";
+import { presetWorkImages } from "../defaultData";
 import { 
-  Eye, EyeOff, Save, Plus, Trash2, Edit3, ArrowUp, ArrowDown, LogOut, CheckCircle, Upload, Image as ImageIcon, X, FileText, Download, ChevronLeft, ChevronRight, GripVertical
+  Eye, EyeOff, Save, Plus, Trash2, Edit3, ArrowUp, ArrowDown, LogOut, CheckCircle, Upload, Image as ImageIcon, X, FileText, Download, ChevronLeft, ChevronRight, GripVertical, RefreshCw
 } from "lucide-react";
 
 // Helpers to format old cvSections data to plain text on first load if cvText fields are empty
@@ -109,8 +112,9 @@ export default function AdminPanel({
   }, [works]);
 
   // Image Upload Settings States
-  const [uploadMaxDim, setUploadMaxDim] = useState<number>(1600);
-  const [uploadQuality, setUploadQuality] = useState<number>(0.85);
+  const [uploadMaxDim, setUploadMaxDim] = useState<number>(1200);
+  const [uploadQuality, setUploadQuality] = useState<number>(0.75);
+  const [isSyncingAll, setIsSyncingAll] = useState(false);
 
   // Form State - Work Edit/Create
   const [editingWorkId, setEditingWorkId] = useState<string | null>(null);
@@ -145,11 +149,7 @@ export default function AdminPanel({
   });
 
   // Preset Artwork Image Selection
-  const presetImages = [
-    "/src/assets/images/jihyun_seo_2026_1782407852028.jpg",
-    "/src/assets/images/jihyun_seo_2025_1782407864193.jpg",
-    "/src/assets/images/text_installation_2024_1782407878242.jpg"
-  ];
+  const presetImages = presetWorkImages;
 
   // Biography & CV Form States
   const [aboutForm, setAboutForm] = useState<AboutData>(() => prepareAboutForm(aboutData));
@@ -166,7 +166,45 @@ export default function AdminPanel({
     setSaveStatus({ type, message });
     setTimeout(() => {
       setSaveStatus(null);
-    }, 4000);
+    }, 6000);
+  };
+
+  const reportSyncOutcome = (res: SyncResult, successMessage: string) => {
+    if (res.synced) {
+      triggerFeedback("success", successMessage);
+    } else {
+      triggerFeedback(
+        "error",
+        language === "en"
+          ? `Saved locally on this browser only (Cloud sync failed: ${res.error || "Unknown error"})`
+          : `Enregistré localement uniquement (Échec synchro serveur : ${res.error || "Erreur"})`
+      );
+    }
+  };
+
+  const handleSyncAllToCloud = async () => {
+    setIsSyncingAll(true);
+    try {
+      const res = await syncAllLocalToCloud();
+      await onRefreshData();
+      if (res.synced) {
+        triggerFeedback(
+          "success",
+          language === "en"
+            ? `Synced ${res.syncedCount} items to server! Mobile & PC are now up to date.`
+            : `${res.syncedCount} éléments synchronisés ! Mobile et PC sont à jour.`
+        );
+      } else {
+        triggerFeedback(
+          "error",
+          language === "en"
+            ? `Partial sync (${res.syncedCount} ok). Errors: ${res.errors[0]}`
+            : `Synchro partielle (${res.syncedCount} ok). Erreur : ${res.errors[0]}`
+        );
+      }
+    } finally {
+      setIsSyncingAll(false);
+    }
   };
 
   // ----------------------------------------------------
@@ -381,7 +419,7 @@ export default function AdminPanel({
         ...workForm
       };
 
-      await saveWork(payload);
+      const syncRes = await saveWork(payload);
       await onRefreshData();
       
       // Clear Form
@@ -402,11 +440,11 @@ export default function AdminPanel({
         imageWidthPercent: "100%"
       });
 
-      triggerFeedback(
-        "success", 
-        language === "en" 
-          ? "Artwork saved successfully. Verification refreshed!" 
-          : "Œuvre enregistrée avec succès. Données actualisées!"
+      reportSyncOutcome(
+        syncRes,
+        language === "en"
+          ? "Artwork saved & synced to server!"
+          : "Œuvre enregistrée et synchronisée !"
       );
     } catch (err) {
       triggerFeedback("error", "Failed to save work.");
@@ -439,9 +477,9 @@ export default function AdminPanel({
   const handleDeleteWorkTrigger = async (id: string) => {
     if (!confirm(language === "en" ? "Are you sure you want to delete this artwork?" : "Voulez-vous vraiment supprimer cette œuvre?")) return;
     try {
-      await deleteWork(id);
+      const syncRes = await deleteWork(id);
       await onRefreshData();
-      triggerFeedback("success", language === "en" ? "Artwork deleted." : "Œuvre supprimée.");
+      reportSyncOutcome(syncRes, language === "en" ? "Artwork deleted." : "Œuvre supprimée.");
     } catch (err) {
       triggerFeedback("error", "Delete failed.");
     }
@@ -467,9 +505,9 @@ export default function AdminPanel({
     setLocalWorks(normalized);
 
     try {
-      await saveWorksOrder(normalized);
+      const syncRes = await saveWorksOrder(normalized);
       await onRefreshData();
-      triggerFeedback("success", language === "en" ? "Display order updated." : "Ordre d'affichage mis à jour.");
+      reportSyncOutcome(syncRes, language === "en" ? "Display order updated." : "Ordre d'affichage mis à jour.");
     } catch (err) {
       setLocalWorks(works);
       triggerFeedback("error", "Reordering failed.");
@@ -493,7 +531,7 @@ export default function AdminPanel({
         ...newsForm
       };
 
-      await saveNewsItem(payload);
+      const syncRes = await saveNewsItem(payload);
       await onRefreshData();
       
       // Clear Form
@@ -510,11 +548,11 @@ export default function AdminPanel({
         descriptionFr: ""
       });
 
-      triggerFeedback(
-        "success", 
-        language === "en" 
-          ? "Exhibition poster saved successfully." 
-          : "Affiche d'exposition enregistrée avec succès."
+      reportSyncOutcome(
+        syncRes,
+        language === "en"
+          ? "Exhibition poster saved & synced!"
+          : "Affiche d'exposition enregistrée !"
       );
     } catch (err) {
       triggerFeedback("error", "Failed to save exhibition poster.");
@@ -543,9 +581,9 @@ export default function AdminPanel({
   const handleDeleteNewsTrigger = async (id: string) => {
     if (!confirm(language === "en" ? "Are you sure you want to delete this exhibition poster?" : "Voulez-vous vraiment supprimer cette affiche d'exposition?")) return;
     try {
-      await deleteNewsItem(id);
+      const syncRes = await deleteNewsItem(id);
       await onRefreshData();
-      triggerFeedback("success", language === "en" ? "Exhibition poster deleted." : "Affiche d'exposition supprimée.");
+      reportSyncOutcome(syncRes, language === "en" ? "Exhibition poster deleted." : "Affiche d'exposition supprimée.");
     } catch (err) {
       triggerFeedback("error", "Delete failed.");
     }
@@ -565,10 +603,10 @@ export default function AdminPanel({
     swapItem.order = tempOrder;
 
     try {
-      await saveNewsItem(currentItem);
-      await saveNewsItem(swapItem);
+      const res1 = await saveNewsItem(currentItem);
+      const res2 = await saveNewsItem(swapItem);
       await onRefreshData();
-      triggerFeedback("success", language === "en" ? "Display order updated." : "Ordre d'affichage mis à jour.");
+      reportSyncOutcome(res1.synced ? res2 : res1, language === "en" ? "Display order updated." : "Ordre d'affichage mis à jour.");
     } catch (err) {
       triggerFeedback("error", "Reordering failed.");
     }
@@ -581,9 +619,9 @@ export default function AdminPanel({
     e.preventDefault();
     setIsSaving(true);
     try {
-      await saveAboutData(aboutForm);
+      const syncRes = await saveAboutData(aboutForm);
       await onRefreshData();
-      triggerFeedback("success", language === "en" ? "Biography details updated successfully!" : "Biographie mise à jour avec succès!");
+      reportSyncOutcome(syncRes, language === "en" ? "About details updated & synced!" : "À Propos mis à jour !");
     } catch (err) {
       triggerFeedback("error", "Failed to update About data.");
     } finally {
@@ -595,9 +633,9 @@ export default function AdminPanel({
     e.preventDefault();
     setIsSaving(true);
     try {
-      await saveAboutData(aboutForm);
+      const syncRes = await saveAboutData(aboutForm);
       await onRefreshData();
-      triggerFeedback("success", language === "en" ? "CV details updated successfully!" : "Curriculum Vitae mis à jour avec succès!");
+      reportSyncOutcome(syncRes, language === "en" ? "CV details updated & synced!" : "Curriculum Vitae mis à jour !");
     } catch (err) {
       triggerFeedback("error", "Failed to save CV sections.");
     } finally {
@@ -612,9 +650,9 @@ export default function AdminPanel({
     e.preventDefault();
     setIsSaving(true);
     try {
-      await saveContactData(contactForm);
+      const syncRes = await saveContactData(contactForm);
       await onRefreshData();
-      triggerFeedback("success", language === "en" ? "Contact coordinates updated!" : "Coordonnées de contact mises à jour!");
+      reportSyncOutcome(syncRes, language === "en" ? "Contact coordinates updated & synced!" : "Coordonnées de contact mises à jour !");
     } catch (err) {
       triggerFeedback("error", "Failed to save Contact coordinates.");
     } finally {
@@ -739,14 +777,29 @@ export default function AdminPanel({
           </p>
         </div>
         
-        <button
-          onClick={onLogout}
-          id="admin-logout-btn"
-          className="font-mono text-[9px] tracking-widest uppercase py-2 px-4 border border-red-100 text-red-500 hover:bg-red-50 transition-colors flex items-center gap-1.5 cursor-pointer focus:outline-none"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          {language === "en" ? "Logout Session" : "Déconnexion"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSyncAllToCloud}
+            disabled={isSyncingAll}
+            id="admin-sync-cloud-btn"
+            className="font-mono text-[9px] tracking-widest uppercase py-2 px-4 bg-neutral-900 text-white hover:bg-neutral-800 transition-colors flex items-center gap-1.5 cursor-pointer focus:outline-none disabled:bg-neutral-400"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncingAll ? "animate-spin" : ""}`} />
+            {isSyncingAll
+              ? (language === "en" ? "Syncing..." : "Synchro...")
+              : (language === "en" ? "Sync All to Cloud (Mobile)" : "Synchroniser (Mobile)")}
+          </button>
+
+          <button
+            onClick={onLogout}
+            id="admin-logout-btn"
+            className="font-mono text-[9px] tracking-widest uppercase py-2 px-4 border border-red-100 text-red-500 hover:bg-red-50 transition-colors flex items-center gap-1.5 cursor-pointer focus:outline-none"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            {language === "en" ? "Logout Session" : "Déconnexion"}
+          </button>
+        </div>
       </div>
 
       {/* Admin Nav Toggles */}

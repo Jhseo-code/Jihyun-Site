@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { Work, AboutData, ContactData, NewsItem, Language } from "./types";
-import { 
-  initializeDatabase, 
-  getWorks, 
-  getAboutData, 
+import {
+  getWorks,
+  getAboutData,
   getContactData,
-  getNewsItems
+  getNewsItems,
+  getCachedPortfolioData
 } from "./dbService";
 import Navigation from "./components/Navigation";
 import WorksList from "./components/WorksList";
@@ -36,41 +36,51 @@ export default function App() {
   // ----------------------------------------------------
   // DATA LOAD & SYNC
   // ----------------------------------------------------
+  const refreshFromCache = async () => {
+    const cached = getCachedPortfolioData();
+    setWorks(cached.works);
+    setNewsItems(cached.newsItems);
+    setAboutData(cached.aboutData);
+    setContactData(cached.contactData);
+  };
+
   const loadPortfolioData = async () => {
     try {
-      // 1. Fetch works
-      const worksList = await getWorks();
+      const [worksList, newsList, about, contact] = await Promise.all([
+        getWorks(),
+        getNewsItems(),
+        getAboutData(),
+        getContactData(),
+      ]);
       setWorks(worksList);
-
-      // 2. Fetch News
-      const newsList = await getNewsItems();
       setNewsItems(newsList);
-
-      // 3. Fetch About details
-      const about = await getAboutData();
       setAboutData(about);
-
-      // 4. Fetch Contact details
-      const contact = await getContactData();
       setContactData(contact);
     } catch (err) {
       console.error("Failed to load portfolio data, defaulting:", err);
-      // Fallback
-      setWorks(defaultWorks);
-      setNewsItems(defaultNews);
-      setAboutData(defaultAbout);
-      setContactData(defaultContact);
+      const cached = getCachedPortfolioData();
+      setWorks(cached.hasCache ? cached.works : defaultWorks);
+      setNewsItems(cached.hasCache ? cached.newsItems : defaultNews);
+      setAboutData(cached.hasCache ? cached.aboutData : defaultAbout);
+      setContactData(cached.hasCache ? cached.contactData : defaultContact);
     }
   };
 
   useEffect(() => {
     const startup = async () => {
-      setIsLoading(true);
-      // Initialize Firestore if empty (safely ignored if offline/failed rules)
-      await initializeDatabase();
-      // Load actual data
-      await loadPortfolioData();
-      setIsLoading(false);
+      const cached = getCachedPortfolioData();
+      if (cached.hasCache) {
+        setWorks(cached.works);
+        setNewsItems(cached.newsItems);
+        setAboutData(cached.aboutData);
+        setContactData(cached.contactData);
+        setIsLoading(false);
+        await loadPortfolioData();
+      } else {
+        setIsLoading(true);
+        await loadPortfolioData();
+        setIsLoading(false);
+      }
     };
     startup();
   }, []);
@@ -220,7 +230,7 @@ export default function App() {
                 aboutData={aboutData}
                 contactData={contactData}
                 language={language}
-                onRefreshData={loadPortfolioData}
+                onRefreshData={refreshFromCache}
                 onLogout={handleLogout}
                 isAdmin={isAdmin}
                 onLoginSuccess={handleLoginSuccess}

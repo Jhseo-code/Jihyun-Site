@@ -1,4 +1,30 @@
 import { Work, AboutData, ContactData, NewsItem } from "./types";
+import workImg2026 from "./assets/images/jihyun_seo_2026_1782407852028.jpg";
+import workImg2025 from "./assets/images/jihyun_seo_2025_1782407864193.jpg";
+import workImg2024 from "./assets/images/text_installation_2024_1782407878242.jpg";
+import posterUpcoming2026 from "./assets/images/poster_upcoming_2026_1782409347349.jpg";
+import posterPast2025 from "./assets/images/poster_past_2025_1782409363351.jpg";
+import posterPast2023 from "./assets/images/poster_past_2023_1782409377483.jpg";
+
+const LEGACY_ASSET_MAP: Record<string, string> = {
+  "/src/assets/images/jihyun_seo_2026_1782407852028.jpg": workImg2026,
+  "/src/assets/images/jihyun_seo_2025_1782407864193.jpg": workImg2025,
+  "/src/assets/images/text_installation_2024_1782407878242.jpg": workImg2024,
+  "/src/assets/images/poster_upcoming_2026_1782409347349.jpg": posterUpcoming2026,
+  "/src/assets/images/poster_past_2025_1782409363351.jpg": posterPast2025,
+  "/src/assets/images/poster_past_2023_1782409377483.jpg": posterPast2023,
+};
+
+export function resolveLegacyAssetUrl(url: string): string {
+  if (!url) return url;
+  return LEGACY_ASSET_MAP[url] || url;
+}
+
+export const presetWorkImages: string[] = [
+  workImg2026,
+  workImg2025,
+  workImg2024,
+];
 
 export const defaultWorks: Work[] = [
   {
@@ -11,7 +37,7 @@ export const defaultWorks: Work[] = [
     dimensions: "180 x 120 x 85 cm",
     descriptionEn: "An inquiry into the weight of time and reflection. The heavy, unyielding presence of raw basalt is bisected by a thin sheet of mirrored stainless steel, creating a dialog between geological permanence and the fleeting reflections of the viewer and environment.",
     descriptionFr: "Une exploration du poids du temps et de la réflexion. La présence lourde et immuable du basalte brut est divisée par une fine feuille d'acier inoxydable poli miroir, créant un dialogue entre la permanence géologique et les reflets éphémères du spectateur et de son environnement.",
-    imageUrl: "/src/assets/images/jihyun_seo_2026_1782407852028.jpg",
+    imageUrl: workImg2026,
     order: 1
   },
   {
@@ -24,7 +50,7 @@ export const defaultWorks: Work[] = [
     dimensions: "Dimensions variable (Ring diameter: 300 cm)",
     descriptionEn: "An immersive light installation examining space, perception, and circadian rhythms. A perfect geometric circle of warm neon light hangs suspended in an empty space, generating a subtle ambient mist that thickens and diffuses, challenging the physical boundaries of the architectural container.",
     descriptionFr: "Une installation lumineuse immersive interrogeant l'espace, la perception et les rythmes circadiens. Un cercle géométrique parfait de lumière néon chaude est suspendu dans un espace vide, générant une subtile brume ambiante qui s'épaissit et se diffuse, défiant les limites physiques du contenant architectural.",
-    imageUrl: "/src/assets/images/jihyun_seo_2025_1782407864193.jpg",
+    imageUrl: workImg2025,
     order: 2
   },
   {
@@ -37,7 +63,7 @@ export const defaultWorks: Work[] = [
     dimensions: "240 x 310 x 40 cm",
     descriptionEn: "A linear geometric study of spatial tension and shadow play. Extremely delicate black steel rods are held in place by absolute tension, drawing thin floating lines in the gallery air and casting calligraphic shadows that shift throughout the day with natural sunlight.",
     descriptionFr: "Une étude géométrique linéaire de la tension spatiale et des jeux d'ombres. Des tiges d'acier noir extrêmement délicates sont maintenues en place par une tension absolue, traçant de fines lignes flottantes dans l'air de la galerie et projetant des ombres calligraphiques qui évoluent tout au long de la journée avec la lumière naturelle du soleil.",
-    imageUrl: "/src/assets/images/text_installation_2024_1782407878242.jpg",
+    imageUrl: workImg2024,
     order: 3
   }
 ];
@@ -111,7 +137,7 @@ export const defaultNews: NewsItem[] = [
     titleFr: "Seuils Silencieux (Exposition Personnelle)",
     dateTextEn: "Upcoming: September 12 – October 24, 2026",
     dateTextFr: "À venir : 12 septembre – 24 octobre 2026",
-    imageUrl: "/src/assets/images/poster_upcoming_2026_1782409347349.jpg",
+    imageUrl: posterUpcoming2026,
     isUpcoming: true,
     order: 1,
     descriptionEn: "Jihyun Seo presents a new body of work exploring silent intervals and physical resonances in this solo exhibition. The show features brand new monumental installations and raw volcanic stone structures juxtaposed with mirrored steel.",
@@ -123,7 +149,7 @@ export const defaultNews: NewsItem[] = [
     titleFr: "Ombres Cognitives (Exposition Collective)",
     dateTextEn: "Paris, June 2025",
     dateTextFr: "Paris, juin 2025",
-    imageUrl: "/src/assets/images/poster_past_2025_1782409363351.jpg",
+    imageUrl: posterPast2025,
     isUpcoming: false,
     order: 2
   },
@@ -133,7 +159,7 @@ export const defaultNews: NewsItem[] = [
     titleFr: "Le Vide Solidifié (Exposition Personnelle)",
     dateTextEn: "Seoul, November 2023",
     dateTextFr: "Séoul, novembre 2023",
-    imageUrl: "/src/assets/images/poster_past_2023_1782409377483.jpg",
+    imageUrl: posterPast2023,
     isUpcoming: false,
     order: 3
   }
