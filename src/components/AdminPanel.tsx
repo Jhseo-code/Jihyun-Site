@@ -11,7 +11,7 @@ import {
   deleteNewsItem
 } from "../dbService";
 import { 
-  Eye, EyeOff, Save, Plus, Trash2, Edit3, ArrowUp, ArrowDown, LogOut, CheckCircle, Upload, Image as ImageIcon, X
+  Eye, EyeOff, Save, Plus, Trash2, Edit3, ArrowUp, ArrowDown, LogOut, CheckCircle, Upload, Image as ImageIcon, X, FileText, Download, ChevronLeft, ChevronRight, GripVertical
 } from "lucide-react";
 
 // Helpers to format old cvSections data to plain text on first load if cvText fields are empty
@@ -42,6 +42,8 @@ const getInitialCvText = (data: AboutData, lang: Language): string => {
 const prepareAboutForm = (data: AboutData): AboutData => {
   return {
     ...data,
+    statementEn: data.statementEn ?? "",
+    statementFr: data.statementFr ?? "",
     cvTextEn: data.cvTextEn || getInitialCvText(data, "en"),
     cvTextFr: data.cvTextFr || getInitialCvText(data, "fr"),
     bioFontSize: data.bioFontSize || "text-sm md:text-base",
@@ -92,7 +94,11 @@ export default function AdminPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const newsFileInputRef = useRef<HTMLInputElement>(null);
   const detailFileInputRef = useRef<HTMLInputElement>(null);
+  const cvFileInputRefEn = useRef<HTMLInputElement>(null);
+  const cvFileInputRefFr = useRef<HTMLInputElement>(null);
   const [isDetailDragging, setIsDetailDragging] = useState(false);
+  const [draggedDetailIdx, setDraggedDetailIdx] = useState<number | null>(null);
+  const [dragOverDetailIdx, setDragOverDetailIdx] = useState<number | null>(null);
 
   // Image Upload Settings States
   const [uploadMaxDim, setUploadMaxDim] = useState<number>(1600);
@@ -172,8 +178,8 @@ export default function AdminPanel({
       } else {
         setLoginError(
           language === "en" 
-            ? "Incorrect passcode. Default passcode is 3333" 
-            : "Code d'accès incorrect. Le code par défaut est 3333"
+            ? "Incorrect passcode. Please try again." 
+            : "Code d'accès incorrect. Veuillez réessayer."
         );
       }
     } catch (err) {
@@ -276,6 +282,18 @@ export default function AdminPanel({
     }
   };
 
+  const moveDetailImage = (fromIdx: number, toIdx: number) => {
+    setWorkForm(prev => {
+      const list = [...(prev.detailImages || [])];
+      if (fromIdx < 0 || fromIdx >= list.length || toIdx < 0 || toIdx >= list.length || fromIdx === toIdx) {
+        return prev;
+      }
+      const [moved] = list.splice(fromIdx, 1);
+      list.splice(toIdx, 0, moved);
+      return { ...prev, detailImages: list };
+    });
+  };
+
   const handleNewsFileDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
@@ -288,6 +306,53 @@ export default function AdminPanel({
     if (e.target.files && e.target.files[0]) {
       processImageFile(e.target.files[0], "news");
     }
+  };
+
+  const handleCvFileUpload = (file: File, lang: "en" | "fr") => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const base64 = e.target?.result as string;
+      if (lang === "en") {
+        setAboutForm(prev => ({
+          ...prev,
+          cvFileUrlEn: base64,
+          cvFileNameEn: file.name
+        }));
+      } else {
+        setAboutForm(prev => ({
+          ...prev,
+          cvFileUrlFr: base64,
+          cvFileNameFr: file.name
+        }));
+      }
+      triggerFeedback(
+        "success", 
+        language === "en" 
+          ? `Document "${file.name}" attached successfully!` 
+          : `Document "${file.name}" joint avec succès!`
+      );
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleCvFileRemove = (lang: "en" | "fr") => {
+    if (lang === "en") {
+      setAboutForm(prev => ({
+        ...prev,
+        cvFileUrlEn: "",
+        cvFileNameEn: ""
+      }));
+    } else {
+      setAboutForm(prev => ({
+        ...prev,
+        cvFileUrlFr: "",
+        cvFileNameFr: ""
+      }));
+    }
+    triggerFeedback(
+      "success",
+      language === "en" ? "Attached CV file removed." : "Fichier CV joint supprimé."
+    );
   };
 
 
@@ -628,12 +693,6 @@ export default function AdminPanel({
                 : (language === "en" ? "Enter Dashboard" : "Accéder")}
             </button>
           </form>
-
-          <div className="text-center">
-            <p className="font-mono text-[8px] uppercase tracking-widest text-neutral-300">
-              {language === "en" ? "Default: 3333" : "Par défaut: 3333"}
-            </p>
-          </div>
         </div>
       </div>
     );
@@ -681,8 +740,8 @@ export default function AdminPanel({
         {([
           { key: "works", labelEn: "Works", labelFr: "Œuvres" },
           { key: "news", labelEn: "Exhibitions & News", labelFr: "Expositions & Actualités" },
-          { key: "about", labelEn: "Biography", labelFr: "Biographie" },
-          { key: "cv", labelEn: "CV Text", labelFr: "Texte CV" },
+          { key: "about", labelEn: "About (Bio / Démarche)", labelFr: "À Propos (Bio / Démarche)" },
+          { key: "cv", labelEn: "CV (Download File)", labelFr: "CV (Téléchargement)" },
           { key: "contact", labelEn: "Contact info", labelFr: "Coordonnées" },
           { key: "settings", labelEn: "Access Settings", labelFr: "Réglages d'Accès" }
         ] as const).map((subTab) => (
@@ -1114,31 +1173,124 @@ export default function AdminPanel({
                   </p>
                 </div>
 
-                {/* Detail Images Preview Grid */}
+                {/* Detail Images Preview & Reorder Grid */}
                 {workForm.detailImages && workForm.detailImages.length > 0 && (
-                  <div className="space-y-2">
-                    <span className="block font-mono text-[8px] uppercase tracking-widest text-neutral-400">
-                      {language === "en" ? "Loaded Detail Images" : "Photos de détail chargées"} ({workForm.detailImages.length})
-                    </span>
-                    <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3">
-                      {workForm.detailImages.map((dImg, idx) => (
-                        <div key={idx} className="relative group aspect-square border border-neutral-100 bg-white p-1">
-                          <img src={dImg} alt={`Detail ${idx + 1}`} className="w-full h-full object-cover" />
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setWorkForm(prev => ({
-                                ...prev,
-                                detailImages: (prev.detailImages || []).filter((_, i) => i !== idx)
-                              }));
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="block font-mono text-[8px] uppercase tracking-widest text-neutral-400">
+                        {language === "en"
+                          ? `Loaded Detail Images (${workForm.detailImages.length}) — Drag or use arrows to reorder`
+                          : `Photos de détail (${workForm.detailImages.length}) — Glissez ou utilisez les flèches`}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-3">
+                      {workForm.detailImages.map((dImg, idx) => {
+                        const total = workForm.detailImages?.length || 0;
+                        const isBeingDragged = draggedDetailIdx === idx;
+                        const isDropTarget = dragOverDetailIdx === idx && draggedDetailIdx !== idx;
+
+                        return (
+                          <div
+                            key={`${idx}-${dImg.slice(0, 24)}`}
+                            draggable
+                            onDragStart={(e) => {
+                              setDraggedDetailIdx(idx);
+                              e.dataTransfer.effectAllowed = "move";
                             }}
-                            className="absolute -top-1.5 -right-1.5 bg-red-500 hover:bg-red-600 text-white rounded-full p-0.5 shadow-md focus:outline-none"
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              if (draggedDetailIdx !== null && dragOverDetailIdx !== idx) {
+                                setDragOverDetailIdx(idx);
+                              }
+                            }}
+                            onDragLeave={() => {
+                              if (dragOverDetailIdx === idx) {
+                                setDragOverDetailIdx(null);
+                              }
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              if (draggedDetailIdx !== null && draggedDetailIdx !== idx) {
+                                moveDetailImage(draggedDetailIdx, idx);
+                              }
+                              setDraggedDetailIdx(null);
+                              setDragOverDetailIdx(null);
+                            }}
+                            onDragEnd={() => {
+                              setDraggedDetailIdx(null);
+                              setDragOverDetailIdx(null);
+                            }}
+                            className={`relative group border bg-white p-1.5 transition-all cursor-grab active:cursor-grabbing ${
+                              isDropTarget
+                                ? "border-neutral-900 ring-1 ring-neutral-900 bg-neutral-50"
+                                : "border-neutral-200/80 hover:border-neutral-400"
+                            } ${isBeingDragged ? "opacity-40 scale-95" : ""}`}
                           >
-                            <X className="w-3 h-3" />
-                          </button>
-                        </div>
-                      ))}
+                            {/* Order Index & Delete */}
+                            <div className="flex items-center justify-between mb-1 px-0.5">
+                              <span className="font-mono text-[9px] text-neutral-400 flex items-center gap-0.5">
+                                <GripVertical className="w-2.5 h-2.5 text-neutral-300" />
+                                {String(idx + 1).padStart(2, "0")}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setWorkForm(prev => ({
+                                    ...prev,
+                                    detailImages: (prev.detailImages || []).filter((_, i) => i !== idx)
+                                  }));
+                                }}
+                                title={language === "en" ? "Remove photo" : "Supprimer"}
+                                className="text-neutral-400 hover:text-red-500 p-0.5 transition-colors focus:outline-none cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+
+                            {/* Thumbnail */}
+                            <div className="aspect-square bg-neutral-50 overflow-hidden">
+                              <img
+                                src={dImg}
+                                alt={`Detail ${idx + 1}`}
+                                draggable={false}
+                                className="w-full h-full object-cover pointer-events-none"
+                              />
+                            </div>
+
+                            {/* Quick Left/Right Reorder Buttons */}
+                            <div className="flex items-center justify-between mt-1.5 pt-1 border-t border-neutral-100">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  moveDetailImage(idx, idx - 1);
+                                }}
+                                title={language === "en" ? "Move earlier" : "Déplacer avant"}
+                                className="flex-1 flex items-center justify-center py-0.5 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50 disabled:opacity-25 disabled:pointer-events-none cursor-pointer focus:outline-none"
+                              >
+                                <ChevronLeft className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="w-[1px] h-3 bg-neutral-100" />
+                              <button
+                                type="button"
+                                disabled={idx === total - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  moveDetailImage(idx, idx + 1);
+                                }}
+                                title={language === "en" ? "Move later" : "Déplacer après"}
+                                className="flex-1 flex items-center justify-center py-0.5 text-neutral-500 hover:text-neutral-900 hover:bg-neutral-50 disabled:opacity-25 disabled:pointer-events-none cursor-pointer focus:outline-none"
+                              >
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -1647,46 +1799,86 @@ export default function AdminPanel({
       )}
 
       {/* ----------------------------------------------------
-          TAB 2: BIOGRAPHY MANAGER
+          TAB 2: ABOUT MANAGER (BIOGRAPHY & ARTIST STATEMENT / DÉMARCHE)
           ---------------------------------------------------- */}
       {adminTab === "about" && (
-        <form onSubmit={handleSaveAboutSubmit} className="border border-neutral-100 bg-white p-6 md:p-8 space-y-6">
-          <h3 className="font-mono text-xs uppercase tracking-widest text-neutral-700 font-medium pb-2 border-b border-neutral-100">
-            {language === "en" ? "Edit Artist Biography Statement" : "Modifier la Note Biographique"}
-          </h3>
+        <form onSubmit={handleSaveAboutSubmit} className="border border-neutral-100 bg-white p-6 md:p-8 space-y-8">
+          <div className="pb-2 border-b border-neutral-100">
+            <h3 className="font-mono text-xs uppercase tracking-widest text-neutral-700 font-medium">
+              {language === "en" ? "Edit About Page (Biography & Artist Statement)" : "Modifier À Propos (Biographie & Démarche)"}
+            </h3>
+          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-1">
-              <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
-                Biography Statement (English) *
-              </label>
-              <textarea
-                rows={10}
-                value={aboutForm.bioEn}
-                onChange={(e) => setAboutForm(prev => ({ ...prev, bioEn: e.target.value }))}
-                className="w-full p-3 border border-neutral-100 text-xs font-sans text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
-                required
-              />
-            </div>
+          {/* 1. Biography */}
+          <div className="space-y-4">
+            <h4 className="font-mono text-[10px] uppercase tracking-wider text-neutral-600 font-semibold">
+              {language === "en" ? "1. Biography" : "1. Biographie"}
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-1">
+                <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
+                  Biography (English)
+                </label>
+                <textarea
+                  rows={8}
+                  value={aboutForm.bioEn}
+                  onChange={(e) => setAboutForm(prev => ({ ...prev, bioEn: e.target.value }))}
+                  className="w-full p-3 border border-neutral-100 text-xs font-sans text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
+                />
+              </div>
 
-            <div className="space-y-1">
-              <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
-                Biographie (French) *
-              </label>
-              <textarea
-                rows={10}
-                value={aboutForm.bioFr}
-                onChange={(e) => setAboutForm(prev => ({ ...prev, bioFr: e.target.value }))}
-                className="w-full p-3 border border-neutral-100 text-xs font-sans text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
-                required
-              />
+              <div className="space-y-1">
+                <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
+                  Biographie (French)
+                </label>
+                <textarea
+                  rows={8}
+                  value={aboutForm.bioFr}
+                  onChange={(e) => setAboutForm(prev => ({ ...prev, bioFr: e.target.value }))}
+                  className="w-full p-3 border border-neutral-100 text-xs font-sans text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
+                />
+              </div>
             </div>
           </div>
 
-          {/* Biography Font Size Selector */}
+          {/* 2. Artist Statement / Démarche */}
+          <div className="space-y-4 pt-4 border-t border-neutral-100">
+            <h4 className="font-mono text-[10px] uppercase tracking-wider text-neutral-600 font-semibold">
+              {language === "en" ? "2. Artist Statement / Démarche" : "2. Démarche Artistique"}
+            </h4>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-1">
+                <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
+                  Artist Statement (English)
+                </label>
+                <textarea
+                  rows={8}
+                  value={aboutForm.statementEn || ""}
+                  onChange={(e) => setAboutForm(prev => ({ ...prev, statementEn: e.target.value }))}
+                  placeholder="Describe your artistic approach and methodology..."
+                  className="w-full p-3 border border-neutral-100 text-xs font-sans text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
+                  Démarche (French)
+                </label>
+                <textarea
+                  rows={8}
+                  value={aboutForm.statementFr || ""}
+                  onChange={(e) => setAboutForm(prev => ({ ...prev, statementFr: e.target.value }))}
+                  placeholder="Décrivez votre démarche artistique..."
+                  className="w-full p-3 border border-neutral-100 text-xs font-sans text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Font Size Selector */}
           <div className="space-y-2 border-t border-b border-neutral-50 py-4">
             <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
-              {language === "en" ? "Biography Font Size" : "Taille de police de la biographie"}
+              {language === "en" ? "Biography & Statement Font Size" : "Taille de police (Biographie & Démarche)"}
             </label>
             <div className="flex flex-wrap gap-2">
               {[
@@ -1719,75 +1911,213 @@ export default function AdminPanel({
           >
             <Save className="w-3.5 h-3.5" />
             {isSaving 
-              ? (language === "en" ? "Updating Biography..." : "Mise à jour...") 
-              : (language === "en" ? "Save Biography Details" : "Enregistrer la Biographie")}
+              ? (language === "en" ? "Updating..." : "Mise à jour...") 
+              : (language === "en" ? "Save About Details" : "Enregistrer À Propos")}
           </button>
         </form>
       )}
 
       {/* ----------------------------------------------------
-          TAB 3: CV TEXT MANAGER
+          TAB 3: CV DOCUMENT & TEXT MANAGER
           ---------------------------------------------------- */}
       {adminTab === "cv" && (
-        <form onSubmit={handleSaveCvSubmit} className="border border-neutral-100 bg-white p-6 md:p-8 space-y-6">
-          <h3 className="font-mono text-xs uppercase tracking-widest text-neutral-700 font-medium pb-2 border-b border-neutral-100">
-            {language === "en" ? "Edit Curriculum Vitae (Plain Text)" : "Modifier le Curriculum Vitae (Texte Brut)"}
-          </h3>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="space-y-1">
-              <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
-                Curriculum Vitae (English) *
-              </label>
-              <textarea
-                rows={16}
-                value={aboutForm.cvTextEn || ""}
-                onChange={(e) => setAboutForm(prev => ({ ...prev, cvTextEn: e.target.value }))}
-                className="w-full p-3 border border-neutral-100 text-xs font-mono text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
-                required
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
-                Curriculum Vitae (French) *
-              </label>
-              <textarea
-                rows={16}
-                value={aboutForm.cvTextFr || ""}
-                onChange={(e) => setAboutForm(prev => ({ ...prev, cvTextFr: e.target.value }))}
-                className="w-full p-3 border border-neutral-100 text-xs font-mono text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
-                required
-              />
+        <form onSubmit={handleSaveCvSubmit} className="border border-neutral-100 bg-white p-6 md:p-8 space-y-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-neutral-100 gap-2">
+            <div>
+              <h3 className="font-mono text-xs uppercase tracking-widest text-neutral-800 font-medium">
+                {language === "en" ? "Curriculum Vitae (Download Document Setup)" : "Gestion du Document Curriculum Vitae"}
+              </h3>
+              <p className="font-sans text-[11px] text-neutral-400 mt-0.5">
+                {language === "en"
+                  ? "Upload a custom PDF / document file, or edit the text to auto-generate downloadable CVs for visitors."
+                  : "Téléversez un fichier PDF / document personnalisé ou modifiez le texte pour générer automatiquement les CV."}
+              </p>
             </div>
           </div>
 
-          {/* CV Font Size Customizer */}
-          <div className="space-y-2 pt-2 border-t border-neutral-100">
-            <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
-              {language === "en" ? "CV Text Font Size" : "Taille de Police du CV"}
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { label: language === "en" ? "XS (10px)" : "XS (10px)", value: "text-[10px]" },
-                { label: language === "en" ? "SM (11px - Default)" : "SM (11px - Par défaut)", value: "text-[11px] md:text-[12px]" },
-                { label: language === "en" ? "MD (13px)" : "MD (13px)", value: "text-xs md:text-sm" },
-                { label: language === "en" ? "LG (14px)" : "LG (14px)", value: "text-sm md:text-base" },
-                { label: language === "en" ? "XL (16px)" : "XL (16px)", value: "text-base md:text-lg" }
-              ].map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => setAboutForm(prev => ({ ...prev, cvFontSize: opt.value }))}
-                  className={`px-3 py-1.5 border font-mono text-[10px] tracking-wider transition-all duration-200 cursor-pointer ${
-                    (aboutForm.cvFontSize || "text-[11px] md:text-[12px]") === opt.value
-                      ? "bg-neutral-900 border-neutral-900 text-white"
-                      : "bg-white border-neutral-100 text-neutral-500 hover:text-neutral-950 hover:border-neutral-300"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          {/* Section A: Custom Document Upload (PDF / Doc) */}
+          <div className="space-y-4">
+            <h4 className="font-mono text-[10px] uppercase tracking-wider text-neutral-600 font-semibold flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5 text-neutral-500" />
+              {language === "en" ? "1. Optional Custom CV File Attachments (PDF / DOC)" : "1. Fichiers CV Personnalisés (PDF / DOC)"}
+            </h4>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* English Document */}
+              <div className="border border-neutral-200/70 p-4 bg-neutral-50/40 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[9px] uppercase tracking-wider text-neutral-500 font-medium">
+                    {language === "en" ? "English CV Document (.pdf)" : "Document CV Anglais (.pdf)"}
+                  </span>
+                  {aboutForm.cvFileUrlEn && (
+                    <span className="font-mono text-[8px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 uppercase tracking-wider font-semibold">
+                      {language === "en" ? "File Attached" : "Fichier Joint"}
+                    </span>
+                  )}
+                </div>
+
+                {aboutForm.cvFileUrlEn ? (
+                  <div className="flex items-center justify-between p-2.5 bg-white border border-neutral-200">
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      <FileText className="w-4 h-4 text-neutral-600 shrink-0" />
+                      <span className="font-sans text-xs text-neutral-800 truncate">
+                        {aboutForm.cvFileNameEn || "Jihyun_Seo_CV_EN.pdf"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      <a
+                        href={aboutForm.cvFileUrlEn}
+                        download={aboutForm.cvFileNameEn || "Jihyun_Seo_CV_EN.pdf"}
+                        className="p-1.5 text-neutral-500 hover:text-neutral-900 border border-neutral-200 hover:border-neutral-400"
+                        title={language === "en" ? "Test Download" : "Tester le téléchargement"}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleCvFileRemove("en")}
+                        className="p-1.5 text-red-500 hover:text-red-700 border border-red-100 hover:border-red-300"
+                        title={language === "en" ? "Remove File" : "Supprimer"}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <input
+                      ref={cvFileInputRefEn}
+                      type="file"
+                      accept=".pdf,.doc,.docx,.txt"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          handleCvFileUpload(e.target.files[0], "en");
+                        }
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => cvFileInputRefEn.current?.click()}
+                      className="w-full py-4 px-3 border border-dashed border-neutral-300 hover:border-neutral-500 bg-white text-center cursor-pointer transition-colors space-y-1"
+                    >
+                      <Upload className="w-4 h-4 text-neutral-400 mx-auto" />
+                      <div className="font-mono text-[9px] uppercase tracking-wider text-neutral-600">
+                        {language === "en" ? "Upload English CV File" : "Téléverser le CV Anglais"}
+                      </div>
+                      <div className="font-mono text-[8px] text-neutral-400">PDF, DOC, DOCX, TXT</div>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* French Document */}
+              <div className="border border-neutral-200/70 p-4 bg-neutral-50/40 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[9px] uppercase tracking-wider text-neutral-500 font-medium">
+                    {language === "en" ? "French CV Document (.pdf)" : "Document CV Français (.pdf)"}
+                  </span>
+                  {aboutForm.cvFileUrlFr && (
+                    <span className="font-mono text-[8px] bg-emerald-50 text-emerald-700 px-1.5 py-0.5 uppercase tracking-wider font-semibold">
+                      {language === "en" ? "File Attached" : "Fichier Joint"}
+                    </span>
+                  )}
+                </div>
+
+                {aboutForm.cvFileUrlFr ? (
+                  <div className="flex items-center justify-between p-2.5 bg-white border border-neutral-200">
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      <FileText className="w-4 h-4 text-neutral-600 shrink-0" />
+                      <span className="font-sans text-xs text-neutral-800 truncate">
+                        {aboutForm.cvFileNameFr || "Jihyun_Seo_CV_FR.pdf"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                      <a
+                        href={aboutForm.cvFileUrlFr}
+                        download={aboutForm.cvFileNameFr || "Jihyun_Seo_CV_FR.pdf"}
+                        className="p-1.5 text-neutral-500 hover:text-neutral-900 border border-neutral-200 hover:border-neutral-400"
+                        title={language === "en" ? "Test Download" : "Tester le téléchargement"}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleCvFileRemove("fr")}
+                        className="p-1.5 text-red-500 hover:text-red-700 border border-red-100 hover:border-red-300"
+                        title={language === "en" ? "Remove File" : "Supprimer"}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <input
+                      ref={cvFileInputRefFr}
+                      type="file"
+                      accept=".pdf,.doc,.docx,.txt"
+                      onChange={(e) => {
+                        if (e.target.files && e.target.files[0]) {
+                          handleCvFileUpload(e.target.files[0], "fr");
+                        }
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => cvFileInputRefFr.current?.click()}
+                      className="w-full py-4 px-3 border border-dashed border-neutral-300 hover:border-neutral-500 bg-white text-center cursor-pointer transition-colors space-y-1"
+                    >
+                      <Upload className="w-4 h-4 text-neutral-400 mx-auto" />
+                      <div className="font-mono text-[9px] uppercase tracking-wider text-neutral-600">
+                        {language === "en" ? "Upload French CV File" : "Téléverser le CV Français"}
+                      </div>
+                      <div className="font-mono text-[8px] text-neutral-400">PDF, DOC, DOCX, TXT</div>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Section B: Plain Text / PDF Generation Source */}
+          <div className="space-y-4 pt-4 border-t border-neutral-100">
+            <div>
+              <h4 className="font-mono text-[10px] uppercase tracking-wider text-neutral-600 font-semibold">
+                {language === "en" ? "2. CV Content (Used for Auto-Generated PDF & Plain Text)" : "2. Contenu du CV (Utilisé pour le PDF auto-généré)"}
+              </h4>
+              <p className="font-sans text-[11px] text-neutral-400 mt-0.5">
+                {language === "en"
+                  ? "If no custom file is attached above, this text is compiled into a clean A4 PDF when visitors click 'Download PDF'."
+                  : "Si aucun fichier n'est joint ci-dessus, ce texte est compilé dans un PDF A4 épuré lorsque les visiteurs cliquent sur 'Télécharger PDF'."}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-1">
+                <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
+                  Curriculum Vitae (English)
+                </label>
+                <textarea
+                  rows={14}
+                  value={aboutForm.cvTextEn || ""}
+                  onChange={(e) => setAboutForm(prev => ({ ...prev, cvTextEn: e.target.value }))}
+                  className="w-full p-3 border border-neutral-100 text-xs font-mono text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block font-mono text-[9px] uppercase tracking-wider text-neutral-400">
+                  Curriculum Vitae (French)
+                </label>
+                <textarea
+                  rows={14}
+                  value={aboutForm.cvTextFr || ""}
+                  onChange={(e) => setAboutForm(prev => ({ ...prev, cvTextFr: e.target.value }))}
+                  className="w-full p-3 border border-neutral-100 text-xs font-mono text-neutral-800 bg-neutral-50/50 focus:outline-none focus:border-neutral-900 leading-relaxed font-light"
+                />
+              </div>
             </div>
           </div>
 
@@ -1798,8 +2128,8 @@ export default function AdminPanel({
           >
             <Save className="w-3.5 h-3.5" />
             {isSaving 
-              ? (language === "en" ? "Saving CV..." : "Enregistrement du CV...") 
-              : (language === "en" ? "Save & Apply CV" : "Enregistrer le CV")}
+              ? (language === "en" ? "Saving CV Settings..." : "Enregistrement du CV...") 
+              : (language === "en" ? "Save & Apply CV Settings" : "Enregistrer les paramètres du CV")}
           </button>
         </form>
       )}

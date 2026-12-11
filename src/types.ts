@@ -34,10 +34,16 @@ export interface CvSection {
 export interface AboutData {
   bioEn: string;
   bioFr: string;
+  statementEn?: string;
+  statementFr?: string;
   instagram: string;
   cvSections: CvSection[];
   cvTextEn?: string;
   cvTextFr?: string;
+  cvFileUrlEn?: string; // custom uploaded PDF/doc file or base64
+  cvFileUrlFr?: string;
+  cvFileNameEn?: string;
+  cvFileNameFr?: string;
   bioFontSize?: string;
   cvFontSize?: string;
   newsFontSize?: string;

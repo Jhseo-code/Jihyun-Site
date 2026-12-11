@@ -1,14 +1,17 @@
 import React from "react";
 import { ContactData, Language } from "../types";
 import { motion } from "motion/react";
-import { Mail, Instagram, MapPin } from "lucide-react";
+import { Mail, Instagram, MapPin, Lock, Unlock } from "lucide-react";
 
 interface ContactViewProps {
   contactData: ContactData;
   language: Language;
+  onTabChange?: (tab: "works" | "news" | "about" | "contact" | "admin") => void;
+  isAdmin?: boolean;
+  onLogout?: () => void;
 }
 
-export default function ContactView({ contactData, language }: ContactViewProps) {
+export default function ContactView({ contactData, language, onTabChange, isAdmin, onLogout }: ContactViewProps) {
   const studio = language === "en" ? contactData.studioEn : contactData.studioFr;
   const fontSizeClass = contactData.contactFontSize || "text-sm md:text-base";
 
@@ -91,11 +94,46 @@ export default function ContactView({ contactData, language }: ContactViewProps)
           </div>
         </div>
 
-        {/* Minimal Footer Signature (Olafur Eliasson & Jil Sander styled empty footer) */}
-        <div className="pt-20 text-center md:text-left">
+        {/* Minimal Footer Signature with discreet Admin link */}
+        <div className="pt-20 pt-8 border-t border-neutral-100/50 flex flex-col sm:flex-row justify-between items-center gap-4 text-center sm:text-left">
           <p className="font-mono text-[9px] tracking-[0.25em] uppercase text-neutral-300">
             © {new Date().getFullYear()} Jihyun Seo. All Rights Reserved.
           </p>
+
+          {onTabChange && (
+            <div>
+              {isAdmin ? (
+                <div className="flex items-center gap-2 font-mono text-[9px] tracking-widest uppercase">
+                  <button
+                    onClick={() => onTabChange("admin")}
+                    id="contact-admin-active-btn"
+                    className="text-neutral-400 hover:text-neutral-900 transition-colors flex items-center gap-1 focus:outline-none cursor-pointer"
+                  >
+                    <Unlock className="w-2.5 h-2.5 text-emerald-600 animate-pulse" />
+                    Admin
+                  </button>
+                  <span className="text-neutral-200">|</span>
+                  <button
+                    onClick={onLogout}
+                    id="contact-logout-btn"
+                    className="text-neutral-400 hover:text-red-500 transition-colors focus:outline-none cursor-pointer"
+                  >
+                    {language === "en" ? "Exit" : "Quitter"}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => onTabChange("admin")}
+                  id="contact-admin-login-btn"
+                  className="font-mono text-[9px] tracking-widest text-neutral-300 hover:text-neutral-600 transition-colors opacity-40 hover:opacity-100 focus:outline-none cursor-pointer flex items-center gap-1"
+                  title="Admin Access"
+                >
+                  <Lock className="w-2 h-2 text-neutral-300" />
+                  admin
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </motion.div>
     </div>

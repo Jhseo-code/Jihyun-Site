@@ -205,6 +205,9 @@ export default function App() {
               <ContactView
                 contactData={contactData}
                 language={language}
+                onTabChange={setCurrentTab}
+                isAdmin={isAdmin}
+                onLogout={handleLogout}
               />
             </div>
           )}
