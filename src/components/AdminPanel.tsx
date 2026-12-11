@@ -1,9 +1,10 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Work, AboutData, ContactData, Language, CvItem, CvSection, NewsItem } from "../types";
 import { 
   verifyAdminPasscode, 
   updateAdminPasscode,
   saveWork, 
+  saveWorksOrder,
   deleteWork, 
   saveAboutData, 
   saveContactData,
@@ -99,6 +100,13 @@ export default function AdminPanel({
   const [isDetailDragging, setIsDetailDragging] = useState(false);
   const [draggedDetailIdx, setDraggedDetailIdx] = useState<number | null>(null);
   const [dragOverDetailIdx, setDragOverDetailIdx] = useState<number | null>(null);
+  const [localWorks, setLocalWorks] = useState<Work[]>(works);
+  const [draggedWorkIdx, setDraggedWorkIdx] = useState<number | null>(null);
+  const [dragOverWorkIdx, setDragOverWorkIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setLocalWorks(works);
+  }, [works]);
 
   // Image Upload Settings States
   const [uploadMaxDim, setUploadMaxDim] = useState<number>(1600);
@@ -118,7 +126,7 @@ export default function AdminPanel({
     imageUrl: "",
     detailImages: [],
     descriptionFontSize: "text-xs md:text-sm",
-    order: works.length + 1,
+    order: works.reduce((max, w) => Math.max(max, w.order || 0), 0) + 1,
     imageWidthPercent: "100%"
   });
 
@@ -390,7 +398,7 @@ export default function AdminPanel({
         imageUrl: "",
         detailImages: [],
         descriptionFontSize: "text-xs md:text-sm",
-        order: works.length + 1,
+        order: works.reduce((max, w) => Math.max(max, w.order || 0), 0) + 1,
         imageWidthPercent: "100%"
       });
 
@@ -439,25 +447,31 @@ export default function AdminPanel({
     }
   };
 
-  const handleReorderWork = async (index: number, direction: "up" | "down") => {
-    if (direction === "up" && index === 0) return;
-    if (direction === "down" && index === works.length - 1) return;
+  const moveWork = async (fromIdx: number, toIdx: number) => {
+    if (
+      fromIdx < 0 ||
+      fromIdx >= localWorks.length ||
+      toIdx < 0 ||
+      toIdx >= localWorks.length ||
+      fromIdx === toIdx
+    ) {
+      return;
+    }
 
-    const targetIdx = direction === "up" ? index - 1 : index + 1;
-    const currentWork = { ...works[index] };
-    const swapWork = { ...works[targetIdx] };
+    const reordered = [...localWorks];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+    const normalized = reordered.map((w, idx) => ({ ...w, order: idx + 1 }));
 
-    // Swap orders
-    const tempOrder = currentWork.order;
-    currentWork.order = swapWork.order;
-    swapWork.order = tempOrder;
+    // Update UI immediately
+    setLocalWorks(normalized);
 
     try {
-      await saveWork(currentWork);
-      await saveWork(swapWork);
+      await saveWorksOrder(normalized);
       await onRefreshData();
       triggerFeedback("success", language === "en" ? "Display order updated." : "Ordre d'affichage mis à jour.");
     } catch (err) {
+      setLocalWorks(works);
       triggerFeedback("error", "Reordering failed.");
     }
   };
@@ -1368,69 +1382,133 @@ export default function AdminPanel({
 
           {/* Current Works Inventory */}
           <div className="space-y-4">
-            <h3 className="font-mono text-xs uppercase tracking-widest text-neutral-700 font-medium pb-2 border-b border-neutral-100">
-              {language === "en" ? "Catalogued Sculptures & Installations" : "Inventaire des Sculptures & Installations"}
-            </h3>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-neutral-100">
+              <h3 className="font-mono text-xs uppercase tracking-widest text-neutral-700 font-medium">
+                {language === "en" ? "Catalogued Sculptures & Installations" : "Inventaire des Sculptures & Installations"}
+              </h3>
+              <span className="font-mono text-[9px] uppercase tracking-widest text-neutral-400">
+                {language === "en"
+                  ? "Drag rows, pick order #, or use arrows"
+                  : "Glissez, choisissez le N° ou utilisez les flèches"}
+              </span>
+            </div>
 
             <div className="space-y-2">
-              {works.map((work, idx) => (
-                <div 
-                  key={work.id} 
-                  className="flex items-center justify-between p-3 border border-neutral-100 bg-white hover:border-neutral-300 transition-colors gap-4"
-                >
-                  <div className="flex items-center gap-4">
-                    {/* Index block */}
-                    <span className="font-mono text-[10px] text-neutral-300">{String(idx + 1).padStart(2, "0")}</span>
-                    {/* Micro Image */}
-                    <div className="w-10 h-10 bg-neutral-50 border border-neutral-100 overflow-hidden flex items-center justify-center">
-                      <img src={work.imageUrl} alt={work.titleEn} className="w-full h-full object-contain" />
-                    </div>
-                    {/* Descriptions */}
-                    <div>
-                      <h4 className="font-sans text-xs font-semibold text-neutral-800">
-                        {work.titleEn} <span className="font-mono text-[10px] text-neutral-400 font-light">({work.year})</span>
-                      </h4>
-                      <p className="font-mono text-[8px] text-neutral-400 uppercase tracking-widest mt-0.5">
-                        {work.dimensions} | {work.mediumEn}
-                      </p>
-                    </div>
-                  </div>
+              {localWorks.map((work, idx) => {
+                const isBeingDragged = draggedWorkIdx === idx;
+                const isDropTarget = dragOverWorkIdx === idx && draggedWorkIdx !== idx;
 
-                  {/* Actions (Reorder, Edit, Delete) */}
-                  <div className="flex items-center gap-2 no-print">
-                    <button
-                      onClick={() => handleReorderWork(idx, "up")}
-                      disabled={idx === 0}
-                      className="p-1.5 border border-neutral-100 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 focus:outline-none cursor-pointer"
-                      title={language === "en" ? "Move Up" : "Monter"}
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleReorderWork(idx, "down")}
-                      disabled={idx === works.length - 1}
-                      className="p-1.5 border border-neutral-100 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 focus:outline-none cursor-pointer"
-                      title={language === "en" ? "Move Down" : "Descendre"}
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleEditWorkTrigger(work)}
-                      className="p-1.5 border border-neutral-100 text-neutral-400 hover:text-neutral-900 focus:outline-none cursor-pointer"
-                      title={language === "en" ? "Edit" : "Modifier"}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDeleteWorkTrigger(work.id)}
-                      className="p-1.5 border border-red-100 text-red-400 hover:text-red-600 hover:bg-red-50 focus:outline-none cursor-pointer"
-                      title={language === "en" ? "Delete" : "Supprimer"}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                return (
+                  <div
+                    key={work.id}
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggedWorkIdx(idx);
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (draggedWorkIdx !== null && dragOverWorkIdx !== idx) {
+                        setDragOverWorkIdx(idx);
+                      }
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverWorkIdx === idx) {
+                        setDragOverWorkIdx(null);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (draggedWorkIdx !== null && draggedWorkIdx !== idx) {
+                        moveWork(draggedWorkIdx, idx);
+                      }
+                      setDraggedWorkIdx(null);
+                      setDragOverWorkIdx(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedWorkIdx(null);
+                      setDragOverWorkIdx(null);
+                    }}
+                    className={`flex items-center justify-between p-3 border bg-white transition-all gap-4 cursor-grab active:cursor-grabbing ${
+                      isDropTarget
+                        ? "border-neutral-900 ring-1 ring-neutral-900 bg-neutral-50"
+                        : "border-neutral-100 hover:border-neutral-300"
+                    } ${isBeingDragged ? "opacity-40" : ""}`}
+                  >
+                    <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                      {/* Drag Handle & Direct Position Selector */}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <GripVertical className="w-3.5 h-3.5 text-neutral-300" />
+                        <select
+                          aria-label={language === "en" ? `Position for ${work.titleEn}` : `Position pour ${work.titleFr}`}
+                          value={idx}
+                          onChange={(e) => moveWork(idx, Number(e.target.value))}
+                          onClick={(e) => e.stopPropagation()}
+                          className="font-mono text-[10px] text-neutral-600 bg-neutral-50 border border-neutral-200 px-1.5 py-1 focus:outline-none focus:border-neutral-900 cursor-pointer"
+                        >
+                          {localWorks.map((_, posIdx) => (
+                            <option key={posIdx} value={posIdx}>
+                              {String(posIdx + 1).padStart(2, "0")}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Micro Image */}
+                      <div className="w-10 h-10 bg-neutral-50 border border-neutral-100 overflow-hidden flex items-center justify-center shrink-0">
+                        <img src={work.imageUrl} alt={work.titleEn} draggable={false} className="w-full h-full object-contain pointer-events-none" />
+                      </div>
+                      {/* Descriptions */}
+                      <div className="min-w-0">
+                        <h4 className="font-sans text-xs font-semibold text-neutral-800 truncate">
+                          {work.titleEn} <span className="font-mono text-[10px] text-neutral-400 font-light">({work.year})</span>
+                        </h4>
+                        <p className="font-mono text-[8px] text-neutral-400 uppercase tracking-widest mt-0.5 truncate">
+                          {work.dimensions} | {work.mediumEn}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Actions (Reorder, Edit, Delete) */}
+                    <div className="flex items-center gap-2 no-print shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => moveWork(idx, idx - 1)}
+                        disabled={idx === 0}
+                        className="p-1.5 border border-neutral-100 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 focus:outline-none cursor-pointer"
+                        title={language === "en" ? "Move Up" : "Monter"}
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveWork(idx, idx + 1)}
+                        disabled={idx === localWorks.length - 1}
+                        className="p-1.5 border border-neutral-100 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 focus:outline-none cursor-pointer"
+                        title={language === "en" ? "Move Down" : "Descendre"}
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleEditWorkTrigger(work)}
+                        className="p-1.5 border border-neutral-100 text-neutral-400 hover:text-neutral-900 focus:outline-none cursor-pointer"
+                        title={language === "en" ? "Edit" : "Modifier"}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteWorkTrigger(work.id)}
+                        className="p-1.5 border border-red-100 text-red-400 hover:text-red-600 hover:bg-red-50 focus:outline-none cursor-pointer"
+                        title={language === "en" ? "Delete" : "Supprimer"}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

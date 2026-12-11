@@ -112,8 +112,7 @@ export async function initializeDatabase(): Promise<void> {
  */
 export async function getWorks(): Promise<Work[]> {
   try {
-    const q = query(collection(db, WORKS_COLLECTION), orderBy("order", "asc"));
-    const snapshot = await getDocs(q);
+    const snapshot = await getDocs(collection(db, WORKS_COLLECTION));
     if (snapshot.empty) {
       return getLocalCache<Work[]>("cached_works", defaultWorks);
     }
@@ -121,6 +120,7 @@ export async function getWorks(): Promise<Work[]> {
     snapshot.forEach((doc) => {
       works.push(doc.data() as Work);
     });
+    works.sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
     setLocalCache("cached_works", works);
     return works;
   } catch (error) {
@@ -133,21 +133,49 @@ export async function getWorks(): Promise<Work[]> {
  * Save or update a single work.
  */
 export async function saveWork(work: Work): Promise<void> {
+  const sanitizedWork = Object.fromEntries(
+    Object.entries(work).filter(([, value]) => value !== undefined)
+  ) as unknown as Work;
+
   // Update local cache first so it is available immediately
   const currentWorks = getLocalCache<Work[]>("cached_works", defaultWorks);
-  const existingIdx = currentWorks.findIndex(w => w.id === work.id);
+  const existingIdx = currentWorks.findIndex(w => w.id === sanitizedWork.id);
   if (existingIdx > -1) {
-    currentWorks[existingIdx] = work;
+    currentWorks[existingIdx] = sanitizedWork;
   } else {
-    currentWorks.push(work);
+    currentWorks.push(sanitizedWork);
   }
-  currentWorks.sort((a, b) => (a.order || 0) - (b.order || 0));
+  currentWorks.sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
   setLocalCache("cached_works", currentWorks);
 
   try {
-    await setDoc(doc(db, WORKS_COLLECTION, work.id), work);
+    await setDoc(doc(db, WORKS_COLLECTION, sanitizedWork.id), sanitizedWork);
   } catch (error) {
     console.error("Failed to save work to Firestore (saved in local cache):", error);
+  }
+}
+
+/**
+ * Save the complete reordered list of works with sequential order numbers (1, 2, 3...).
+ */
+export async function saveWorksOrder(orderedWorks: Work[]): Promise<void> {
+  const normalizedWorks = orderedWorks.map((work, idx) => {
+    const cleaned = Object.fromEntries(
+      Object.entries({ ...work, order: idx + 1 }).filter(([, value]) => value !== undefined)
+    ) as unknown as Work;
+    return cleaned;
+  });
+
+  setLocalCache("cached_works", normalizedWorks);
+
+  try {
+    await Promise.all(
+      normalizedWorks.map((work) =>
+        setDoc(doc(db, WORKS_COLLECTION, work.id), work)
+      )
+    );
+  } catch (error) {
+    console.error("Failed to save works order to Firestore (saved in local cache):", error);
   }
 }
 
