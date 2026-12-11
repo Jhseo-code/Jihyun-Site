@@ -177,7 +177,7 @@ export default function AboutView({ aboutData, language }: AboutViewProps) {
     doc.setFontSize(7.5);
     doc.setTextColor(140, 140, 140);
     doc.text(
-      `Jihyun Seo  |  Instagram: @${aboutData.instagram || "jihyunseo"}  |  Paris / Seoul`,
+      "Jihyun Seo  |  Paris / Seoul",
       margin,
       y
     );
